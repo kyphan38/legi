@@ -10,28 +10,27 @@
 // Text with "--- p13" lines (a legi-quotes file) splits on those by default.
 // ============================================================
 
-import Link from 'next/link';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 
 import CameraButton from '@/components/CameraButton';
+import ComposerPrompts from '@/components/ComposerPrompts';
 import GrowText, { isComposing } from '@/components/GrowText';
 import SectionPicker from '@/components/SectionPicker';
 import StatusDot from '@/components/StatusDot';
 import VoiceButton from '@/components/VoiceButton';
 import { useLibrary } from '@/contexts/LibraryContext';
 import { clearDraft, readDraft, writeDraft } from '@/lib/draft';
+import { insertSpokenText, planComposerWrite, resolveComposerCommit } from '@/lib/composer-plan';
 import { findSimilar, MIN_CHARS } from '@/lib/dup';
 import { toggleEmph } from '@/lib/emph';
-import { addSection, buildTree, flatten, headingParent, pathOf, removeSection, sectionForPage, setStartPage } from '@/lib/outline';
-import { pagesPerBlock, takePageToken } from '@/lib/page-token';
+import { buildTree, flatten, pathOf, removeSection, sectionForPage } from '@/lib/outline';
 import { isSource } from '@/lib/source';
-import { cleanPaste, countBlocks, dropMarkers, isMarked, splitBlocks, splitMarked, type Block } from '@/lib/paste';
-import { createQuotes, placeQuotes, trashQuotes, updateBook, type QuoteInput } from '@/lib/repo';
+import { cleanPaste, countBlocks, isMarked, splitBlocks, splitMarked, type Block } from '@/lib/paste';
+import { createQuotes, placeQuotes, trashQuotes, updateBook } from '@/lib/repo';
 import { readJson, writeJson } from '@/lib/store';
-import { tidy } from '@/lib/typo';
 import { pushUndo } from '@/lib/undo';
-import { dupKey, graphemes, looksBroken } from '@/lib/vi';
-import type { BookRow, QuoteKind, QuoteRow, Section } from '@/types/legi';
+import { graphemes, looksBroken } from '@/lib/vi';
+import type { BookRow, QuoteKind } from '@/types/legi';
 
 export type ComposerHandle = { focus: () => void };
 
@@ -144,117 +143,56 @@ const Composer = forwardRef<ComposerHandle, Props>(function Composer({ uid, book
     base: string | null = validCtx,
     pages?: (number | null)[],
   ) => {
-    let secs: Section[] = sections;
-    let sectionId = base;
-    // Pasted headings nest under the chosen section by their # count, so a
-    // paste that starts at ## keeps all its ## side by side.
-    const open: { depth: number; id: string }[] = [];
-    // New sections start on the page of the first quote saved under them.
-    let unpaged: string[] = [];
-    const inputs: QuoteInput[] = [];
-    // A paste of many quotes that holds a quote this book already has moves
-    // that quote (with its star, note and history) instead of adding a copy.
-    // This is how an old chapter gets new ## sections.
-    const moves: { quote: QuoteRow; sectionId: string | null }[] = [];
-    const have = new Map<string, QuoteRow[]>();
-    if (book && blocks.length > 1) {
-      for (const q of liveQuotes) {
-        if (q.bookId !== book.id) continue;
-        const key = dupKey(q.text);
-        have.set(key, [...(have.get(key) ?? []), q]);
-      }
-    }
-    for (const [i, b] of blocks.entries()) {
-      if (b.type === 'heading') {
-        if (!book) continue;
-        const res = addSection(secs, b.title, headingParent(open, b.depth, base));
-        secs = res.sections;
-        open.push({ depth: b.depth, id: res.id });
-        unpaged.push(res.id);
-        sectionId = res.id;
-        continue;
-      }
-      const quotePage = pages ? pages[i] : pageNum;
-      if (quotePage && unpaged.length > 0) {
-        for (const id of unpaged) secs = setStartPage(secs, id, quotePage);
-        unpaged = [];
-      }
-      const old = have.get(dupKey(b.text))?.shift();
-      if (old) {
-        moves.push({ quote: old, sectionId });
-        continue;
-      }
-      inputs.push({
-        bookId: book?.id ?? null,
-        sectionId: book ? sectionId : null,
-        kind: b.kind ?? kind,
-        text: b.text,
-        note: b.note ?? '',
-        page: quotePage,
-        source: pasted ? 'paste' : 'typed',
-      });
-    }
-    if (inputs.length > 0 && cleanNote) inputs[inputs.length - 1].note = cleanNote;
-    // The book moves on to the highest page in the paste.
-    const top = pages ? Math.max(0, ...pages.map((p) => p ?? 0)) || pageNum : pageNum;
+    const plan = planComposerWrite({
+      book,
+      sections,
+      liveQuotes,
+      blocks,
+      pageNum,
+      cleanNote,
+      baseSectionId: base,
+      kind,
+      pasted,
+      pages,
+    });
     if (book) {
-      const patch: Partial<BookRow> = {};
-      if (secs !== sections) patch.sections = secs;
-      if (top && (!book.currentPage || top > book.currentPage)) patch.currentPage = top;
-      if (Object.keys(patch).length) updateBook(uid, book.id, patch);
-      if (sectionId !== validCtx) pickCtx(sectionId);
+      if (Object.keys(plan.bookPatch).length) updateBook(uid, book.id, plan.bookPatch);
+      if (plan.finalSectionId !== validCtx) pickCtx(plan.finalSectionId);
     }
-    const ids = createQuotes(uid, inputs);
-    placeQuotes(uid, moves, { undo: false });
-    const added = secs.filter((s) => !sections.some((o) => o.id === s.id)).map((s) => s.id);
-    // A paste of many quotes or sections can be taken back in one step.
-    if (ids.length > 1 || added.length > 0 || moves.length > 0) {
+    const ids = createQuotes(uid, plan.inputs);
+    placeQuotes(uid, plan.moves, { undo: false });
+    if (ids.length > 1 || plan.addedSectionIds.length > 0 || plan.moves.length > 0) {
       const oldPage = book?.currentPage ?? null;
-      const label = [ids.length > 0 && `Saved ${ids.length}`, moves.length > 0 && `moved ${moves.length}`].filter(Boolean).join(', ');
+      const label = [ids.length > 0 && `Saved ${ids.length}`, plan.moves.length > 0 && `moved ${plan.moves.length}`].filter(Boolean).join(', ');
       pushUndo(label.charAt(0).toUpperCase() + label.slice(1), () => {
         trashQuotes(uid, ids, { undo: false });
-        placeQuotes(uid, moves.map((m) => ({ quote: { ...m.quote, sectionId: m.sectionId }, sectionId: m.quote.sectionId })), { undo: false });
+        placeQuotes(uid, plan.moves.map((m) => ({ quote: { ...m.quote, sectionId: m.sectionId }, sectionId: m.quote.sectionId })), { undo: false });
         const now = bookRef.current;
         if (!now) return;
         const patch: Partial<BookRow> = {};
-        if (added.length > 0) patch.sections = added.reduce(removeSection, now.sections ?? []);
-        if (top && now.currentPage === top && oldPage !== top) patch.currentPage = oldPage;
+        if (plan.addedSectionIds.length > 0) patch.sections = plan.addedSectionIds.reduce(removeSection, now.sections ?? []);
+        if (plan.topPage && now.currentPage === plan.topPage && oldPage !== plan.topPage) patch.currentPage = oldPage;
         if (Object.keys(patch).length) updateBook(uid, now.id, patch);
       });
     }
-    reset(top);
+    reset(plan.topPage);
     onSaved?.(ids);
   };
 
   const commit = () => {
-    const field = Number(page) > 0 ? Math.min(20000, Math.floor(Number(page))) : null;
-    if (marked) {
-      const all = tidy(text.trimEnd());
-      if (splitOn) {
-        const per = splitMarked(all, field);
-        if (per.blocks.length > 0) write(per.blocks, field, tidy(note), validCtx, per.pages);
-      } else if (dropMarkers(all)) {
-        write([{ type: 'quote', text: dropMarkers(all) }], splitMarked(all, field).pages.find((p) => p !== null) ?? field, tidy(note));
-      }
-      return;
-    }
-    const token = takePageToken(text.trimEnd());
-    const pageNum = token.page ?? (Number(page) > 0 ? Math.min(20000, Math.floor(Number(page))) : null);
-    const clean = tidy(token.text);
-    const cleanNote = tidy(note);
-    if (!clean) return;
-    const blocks = splitBlocks(clean);
-    const { quotes, headings } = countBlocks(blocks);
-    // "p.52" typed at the end of the text is a new page too.
-    if (token.page) setManual(false);
-    const base = token.page ? (sectionForPage(sections, token.page) ?? storedCtx) : validCtx;
-    if (splitOn && (quotes > 1 || headings > 0)) {
-      // Many quotes: each one reads its own trailing page, not just the last one.
-      const per = pagesPerBlock(splitBlocks(tidy(text.trimEnd())), field);
-      write(per.blocks, pageNum, cleanNote, validCtx, per.pages);
-      return;
-    }
-    write([{ type: 'quote', text: clean }], pageNum, cleanNote, base);
+    const res = resolveComposerCommit({
+      text,
+      note,
+      page,
+      marked,
+      splitOn,
+      sections,
+      validCtx,
+      storedCtx,
+    });
+    if (!res) return;
+    if (res.clearManual) setManual(false);
+    write(res.blocks, res.pageNum, res.cleanNote, res.baseSectionId, res.pages);
   };
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -308,15 +246,12 @@ const Composer = forwardRef<ComposerHandle, Props>(function Composer({ uid, book
     const el = textRef.current;
     const value = el?.value ?? text;
     const at = el && document.activeElement === el ? el.selectionStart : value.length;
-    const before = value.slice(0, at);
-    const gap = before && !/\s$/.test(before) ? ' ' : '';
-    const next = before + gap + spoken + value.slice(at);
-    const caret = (before + gap + spoken).length;
-    setText(next);
-    saveDraft({ text: next });
+    const res = insertSpokenText(value, at, spoken);
+    setText(res.text);
+    saveDraft({ text: res.text });
     requestAnimationFrame(() => {
       el?.focus();
-      el?.setSelectionRange(caret, caret);
+      el?.setSelectionRange(res.caret, res.caret);
     });
   };
 
@@ -404,75 +339,30 @@ const Composer = forwardRef<ComposerHandle, Props>(function Composer({ uid, book
           )}
         </div>
 
-        {canSplit && (
-          <p className="fade-in py-1 text-[13px]">
-            <button
-              type="button"
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={() => setSplit(!splitOn)}
-              aria-pressed={splitOn}
-              className={splitOn ? 'text-ink' : 'text-faint hover:text-muted'}
-            >
-              {splitOn ? '✓ ' : ''}split into {counts.quotes} {counts.quotes === 1 ? 'quote' : 'quotes'}
-              {counts.headings > 0 && ` and ${counts.headings} ${counts.headings === 1 ? 'section' : 'sections'}`}
-            </button>
-          </p>
-        )}
-        {broken && <p className="py-1 text-[13px] text-muted">Text looks broken. Try a photo.</p>}
-        {similarQuote && (
-          <p className="fade-in flex flex-wrap items-baseline gap-x-3 py-1 text-[13px] text-muted">
-            <span className="min-w-0 truncate">
-              Similar in {similarBook?.title ?? 'Inbox'}
-              {similarQuote.page ? `, p. ${similarQuote.page}` : ''}
-            </span>
-            <Link
-              href={similarQuote.bookId ? `/book/?id=${similarQuote.bookId}&q=${similarQuote.id}` : `/inbox/?q=${similarQuote.id}`}
-              className="text-ink"
-            >
-              open
-            </Link>
-            <button type="button" onClick={commit} className="text-faint hover:text-ink">
-              save anyway
-            </button>
-          </p>
-        )}
-
-        {/* Kind and note share one button so the row stays short. */}
-        {kindMenu && (
-          <div className="fade-in flex items-center gap-4 py-1 text-[13px]">
-            {kinds.map((k) => (
-              <button
-                key={k}
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  setKind(k);
-                  saveDraft({ kind: k });
-                  setKindMenu(false);
-                }}
-                aria-pressed={k === kind}
-                className={k === kind ? 'text-ink' : 'text-faint hover:text-muted'}
-              >
-                {k}
-              </button>
-            ))}
-            <span className="text-line" aria-hidden>
-              |
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setShowNote((v) => !v);
-                setKindMenu(false);
-                requestAnimationFrame(() => (showNote ? textRef : noteRef).current?.focus());
-              }}
-              aria-pressed={showNote}
-              className={showNote ? 'text-ink' : 'text-faint hover:text-muted'}
-            >
-              {showNote ? '✓ note' : '+ note'}
-            </button>
-          </div>
-        )}
+        <ComposerPrompts
+          canSplit={canSplit}
+          splitOn={splitOn}
+          onToggleSplit={() => setSplit(!splitOn)}
+          counts={counts}
+          broken={broken}
+          similarQuote={similarQuote}
+          similarBook={similarBook}
+          onSaveAnyway={commit}
+          kindMenu={kindMenu}
+          kinds={kinds}
+          kind={kind}
+          onSelectKind={(k) => {
+            setKind(k);
+            saveDraft({ kind: k });
+            setKindMenu(false);
+          }}
+          showNote={showNote}
+          onToggleNote={() => {
+            setShowNote((v) => !v);
+            setKindMenu(false);
+            requestAnimationFrame(() => (showNote ? textRef : noteRef).current?.focus());
+          }}
+        />
 
         {/* One row of controls: where it goes, what it is, page, save. */}
         <div className="flex items-center gap-3 pt-1 text-[13px] text-faint">

@@ -1,4 +1,5 @@
 // Data model. Mirrors firestore.rules.template: change both together.
+import type { HubLegiQuoteDoc } from '@/shared/contracts/hub-today';
 
 export type BookStatus = 'reading' | 'finished' | 'later';
 /** video / web / person: a source outside books (a channel, a site, a friend). Not on the shelf. */
@@ -44,8 +45,8 @@ export type Book = {
   updatedAt: number;
 };
 
-/** users/{uid}/quotes/{quoteId} - top level, not nested in a book. */
-export type Quote = {
+/** users/{uid}/quotes/{quoteId} - top level, not nested in a book (also read by hub /api/today). */
+export type Quote = HubLegiQuoteDoc & {
   /** null = Inbox. */
   bookId: string | null;
   /** null = top of the book, no chapter. */
