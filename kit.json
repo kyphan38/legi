@@ -2,6 +2,7 @@
   "modules": [
     "voice",
     "motion",
-    "day"
+    "day",
+    "ai"
   ]
 }
