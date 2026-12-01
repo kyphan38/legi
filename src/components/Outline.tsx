@@ -389,7 +389,7 @@ export function OutlineRail(props: Props) {
   const [edit, setEdit] = useState(false);
   if (props.nodes.length === 0) return null;
   return (
-    <aside className="group fixed top-[calc(env(safe-area-inset-top)+64px)] bottom-28 left-[max(24px,calc(50vw-18rem-16rem))] hidden w-56 overflow-y-auto pr-2 xl:block">
+    <aside className="group fixed top-[calc(env(safe-area-inset-top)+64px)] bottom-28 left-[max(24px,calc(50vw-18rem-16rem))] hidden w-56 overflow-y-auto overflow-x-hidden overscroll-x-none pr-2 xl:block">
       {edit ? (
         <EditOutline {...props} onClose={() => setEdit(false)} />
       ) : (

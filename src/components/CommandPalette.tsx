@@ -163,7 +163,7 @@ function Palette({ onClose }: { onClose: () => void }) {
           spellCheck={false}
           className="w-full border-b border-line bg-transparent px-5 py-4 text-[17px] text-ink outline-none placeholder:text-faint"
         />
-        <ul className="max-h-[55dvh] overflow-y-auto py-2">
+        <ul className="max-h-[55dvh] overflow-y-auto overflow-x-hidden overscroll-x-none py-2">
           {items.map((it, i) => (
             <li key={it.key} id={`pal-${i}`}>
               <button

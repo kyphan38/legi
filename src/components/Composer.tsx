@@ -298,7 +298,7 @@ const Composer = forwardRef<ComposerHandle, Props>(function Composer({ uid, book
     // draws the textarea caret away from the text once the keyboard is open.
     <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-bg" data-composer>
       <div className="mx-auto w-full max-w-[36rem] px-5 pt-1.5 pb-[calc(env(safe-area-inset-bottom)+8px)]">
-        <div className="max-h-[40dvh] overflow-y-auto">
+        <div className="max-h-[40dvh] overflow-y-auto overflow-x-hidden overscroll-x-none">
           <GrowText
             textareaRef={textRef}
             value={text}

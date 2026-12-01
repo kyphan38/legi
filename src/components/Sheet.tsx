@@ -135,7 +135,7 @@ export default function Sheet({ open, onClose, label, children }: { open: boolea
         <div
           ref={panel}
           inert={leaving}
-          className={`${leaving ? 'sheet-down' : 'sheet-up'} pointer-events-auto relative max-h-[80dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-line bg-surface px-5 pt-4 pb-[calc(env(safe-area-inset-bottom)+20px)] md:rounded-2xl md:pb-5`}
+          className={`${leaving ? 'sheet-down' : 'sheet-up'} pointer-events-auto relative max-h-[80dvh] w-full max-w-lg overflow-y-auto overflow-x-hidden overscroll-x-none rounded-t-2xl border border-line bg-surface px-5 pt-4 pb-[calc(env(safe-area-inset-bottom)+20px)] md:rounded-2xl md:pb-5`}
         >
           {/* Phone only: drag this handle down to close. */}
           <div
