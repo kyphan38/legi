@@ -22,7 +22,7 @@ import { findSimilar } from '@/lib/dup';
 import { blobToBase64 } from '@/lib/image';
 import { pathOf } from '@/lib/outline';
 import { createQuotes, setCurrentPage, updateBook, type QuoteInput } from '@/lib/repo';
-import { addSnap, deleteSnap, listSnaps } from '@/lib/snaps';
+import { addSnap, deleteSnap, listSnaps, updateSnap } from '@/lib/snaps';
 import { tidy } from '@/lib/typo';
 
 type Row = { text: string; picked: boolean; dup: boolean };
@@ -39,14 +39,28 @@ export default function CaptureView() {
   const items = useSyncExternalStore(captureStore.subscribe, captureStore.get, captureStore.getServer);
   const busy = useRef(false);
 
-  // Load the snap queue once.
+  // Load the snap queue once; also after a reload, when the photos just taken are no longer in memory.
   useEffect(() => {
-    if (!fromSnaps) return;
+    if (!fromSnaps && captureStore.get().length > 0) return;
     void listSnaps(uid).then((snaps) =>
       captureStore.set(
-        snaps.map((s) => ({ key: s.id, snapId: s.id, bookId: s.bookId, sectionId: s.sectionId, blob: s.blob, mode: 'marked', status: navigator.onLine ? 'reading' : 'error', pages: [] })),
+        snaps.map((s) => {
+          const read = s.read as { mode: 'marked' | 'all'; pages: PageResult[] } | undefined;
+          return {
+            key: s.id,
+            snapId: s.id,
+            bookId: s.bookId,
+            sectionId: s.sectionId,
+            blob: s.blob,
+            mode: read?.mode ?? 'marked',
+            status: read ? 'done' : navigator.onLine ? 'reading' : 'error',
+            pages: read?.pages ?? [],
+            edits: s.edits as CaptureItem['edits'],
+          };
+        }),
       ),
     );
+    // Only on open: later changes come from this screen itself.
   }, [fromSnaps, uid]);
 
   // Read photos one by one.
@@ -56,7 +70,10 @@ export default function CaptureView() {
     if (!next) return;
     busy.current = true;
     readPhoto(next)
-      .then((pages) => update(next.key, { status: 'done', pages }))
+      .then((pages) => {
+        update(next.key, { status: 'done', pages });
+        if (next.snapId) void updateSnap(next.snapId, { read: { mode: next.mode, pages } });
+      })
       .catch((err) => {
         console.warn('[capture] read failed', err);
         update(next.key, { status: 'error' });
@@ -95,7 +112,12 @@ function CaptureCard({ uid, item }: { uid: string; item: CaptureItem }) {
   const { books, dupIndex } = useLibrary();
   const book = item.bookId ? books.get(item.bookId) : undefined;
   const [url] = useState(() => URL.createObjectURL(item.blob));
-  const [state, setState] = useState<PageState[] | null>(null);
+  // Edits start from the ones kept with the snap (a reload), else from the first read.
+  const [state, setStateRaw] = useState<PageState[] | null>((item.edits as PageState[] | undefined) ?? null);
+  const setState = (next: PageState[] | null) => {
+    setStateRaw(next);
+    if (item.snapId) void updateSnap(item.snapId, { edits: next ?? undefined });
+  };
   const [picker, setPicker] = useState<number | null>(null);
 
   useEffect(() => () => URL.revokeObjectURL(url), [url]);

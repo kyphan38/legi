@@ -228,11 +228,17 @@ function BookForm({ uid, book, onStatus, count }: { uid: string; book: BookRow; 
 }
 
 const SKIP_KEY = (id: string) => `legi.skipTakeaway.${id}`;
+const DRAFT_KEY = (id: string) => `legi.takeawayDraft.${id}`;
 
 /** "What stays with you?" once a book is finished; then the answer under the header. */
 function Takeaway({ uid, book }: { uid: string; book: BookRow }) {
   const [skipped, setSkipped] = useState(() => readJson<boolean>(SKIP_KEY(book.id)) === true);
-  const [draft, setDraft] = useState<string | null>(null);
+  // Written on every keystroke (like the composer draft), so leaving mid-sentence keeps the text.
+  const [draft, setDraftState] = useState<string | null>(() => readJson<string>(DRAFT_KEY(book.id)));
+  const setDraft = (v: string | null) => {
+    setDraftState(v);
+    writeJson(DRAFT_KEY(book.id), v);
+  };
 
   const save = () => {
     const t = tidy(draft ?? '');

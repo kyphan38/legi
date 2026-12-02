@@ -277,6 +277,7 @@ function BookPage({ book, focusQuote, startNew }: { book: BookRow; focusQuote: s
   };
 
   const outline = {
+    bookId: book.id,
     nodes,
     sections: book.sections,
     counts,

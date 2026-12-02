@@ -1,8 +1,9 @@
 // ============================================================
 // legi - Photo capture: shared state and pure helpers
 //
-// The composer hands photos to /capture/ through captureStore (same tab, no
-// reload), so nothing big goes into the URL or localStorage.
+// The composer hands photos to /capture/ through captureStore (same tab), so
+// nothing big goes into the URL or localStorage. Each photo is also a snap
+// (IndexedDB) with its read and edits, so a reload picks them up again.
 // ============================================================
 
 import { dice, trigrams } from '@/lib/dup';
@@ -24,6 +25,8 @@ export type CaptureItem = {
   mode: 'marked' | 'all';
   status: 'reading' | 'done' | 'error';
   pages: PageResult[];
+  /** Review edits kept with the snap; restored after a reload. */
+  edits?: unknown[];
 };
 
 export const captureStore = memoryStore<CaptureItem[]>([]);

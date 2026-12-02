@@ -5,7 +5,18 @@
 // soon as its quotes are saved or it is dismissed. Sign out deletes them all.
 // ============================================================
 
-export type Snap = { id: string; uid: string; bookId: string | null; sectionId: string | null; blob: Blob; createdAt: number };
+export type Snap = {
+  id: string;
+  uid: string;
+  bookId: string | null;
+  sectionId: string | null;
+  blob: Blob;
+  createdAt: number;
+  /** What the model read, kept so a reload does not pay for the same read again. */
+  read?: { mode: 'marked' | 'all'; pages: unknown[] };
+  /** The review being edited (page, chapter, ticks, text). */
+  edits?: unknown[];
+};
 
 const DB = 'legi-snaps';
 const STORE = 'snaps';
@@ -37,6 +48,17 @@ async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
 
 function changed() {
   window.dispatchEvent(new Event(SNAPS_EVENT));
+}
+
+/** Merge fields into one snap (a read result, the edits). Missing snaps are left alone. */
+export async function updateSnap(id: string, patch: Partial<Pick<Snap, 'read' | 'edits'>>): Promise<void> {
+  try {
+    const cur = await run<Snap | undefined>('readonly', (s) => s.get(id) as IDBRequest<Snap | undefined>);
+    if (!cur) return;
+    await run('readwrite', (s) => s.put({ ...cur, ...patch }));
+  } catch (err) {
+    console.warn('[snaps] update failed', err);
+  }
 }
 
 export async function addSnap(snap: Omit<Snap, 'id' | 'createdAt'>): Promise<string> {

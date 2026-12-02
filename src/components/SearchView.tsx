@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useDeferredValue, useMemo, useState } from 'react';
 
+import { useSessionState } from '@/hooks/useSessionState';
+
 import QuoteText from '@/components/QuoteText';
 import SearchResults, { hrefOf } from '@/components/SearchResults';
 import TopBar from '@/components/TopBar';
@@ -17,29 +19,37 @@ type Mode = 'words' | 'meaning';
  * Search on phones. Desktop uses ⌘K (CommandPalette) with the same word results.
  * "meaning" asks the server (a vector per quote) and runs on Enter, not on every key.
  */
+/** True when this tab already has meaning hits to show again. */
+function hasSaved(): boolean {
+  try {
+    return Boolean(JSON.parse(sessionStorage.getItem('legi.view.search.meaning') ?? 'null')?.asked);
+  } catch {
+    return false;
+  }
+}
+
 export default function SearchView() {
   const params = useSearchParams();
   const { liveBooks, liveQuotes, quotes, books } = useLibrary();
-  const [mode, setMode] = useState<Mode>(params.get('m') === '1' ? 'meaning' : 'words');
-  const [query, setQuery] = useState('');
+  const [mode, setMode] = useSessionState<Mode>('search.mode', params.get('m') === '1' ? 'meaning' : 'words');
+  // The query and meaning hits survive opening a result and coming Back.
+  const [query, setQuery] = useSessionState('search.query', '');
   const deferred = useDeferredValue(query);
   const result = useMemo(() => searchAll(deferred, liveBooks, liveQuotes), [deferred, liveBooks, liveQuotes]);
 
-  const [state, setState] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle');
+  const [state, setState] = useState<'idle' | 'busy' | 'done' | 'failed'>(() => (hasSaved() ? 'done' : 'idle'));
   const [failText, setFailText] = useState('');
-  const [hits, setHits] = useState<MeaningHit[]>([]);
-  const [partial, setPartial] = useState(false);
-  const [asked, setAsked] = useState('');
+  const [saved, setSaved] = useSessionState<{ hits: MeaningHit[]; partial: boolean; asked: string }>('search.meaning', { hits: [], partial: false, asked: '' });
+  const { hits, partial, asked } = saved;
 
   const runMeaning = async () => {
     const q = query.trim();
     if (!q || state === 'busy') return;
     setState('busy');
-    setAsked(q);
+    setSaved({ hits: [], partial: false, asked: q });
     try {
       const res = await searchMeaning(q);
-      setHits(res.hits);
-      setPartial(res.partial);
+      setSaved({ hits: res.hits, partial: res.partial, asked: q });
       setState('done');
     } catch (err) {
       setFailText((err as { code?: string }).code === 'functions/resource-exhausted' ? 'AI credit used up.' : 'Could not search. Try again.');

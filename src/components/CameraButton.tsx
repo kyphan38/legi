@@ -52,9 +52,11 @@ export default function CameraButton({ uid, bookId, sectionId }: { uid: string; 
       setTimeout(() => setNote(null), 3000);
       return;
     }
+    // Each photo is kept as a snap until it is saved or discarded, so a reload of /capture/ loses nothing.
+    const ids = await Promise.all(blobs.map((blob) => addSnap({ uid, bookId, sectionId, blob }).catch(() => null)));
     const items: CaptureItem[] = blobs.map((blob, i) => ({
       key: `${Date.now()}-${i}`,
-      snapId: null,
+      snapId: ids[i],
       bookId,
       sectionId,
       blob,

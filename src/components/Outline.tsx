@@ -17,10 +17,13 @@ import { useRef, useState } from 'react';
 import Sheet from '@/components/Sheet';
 import VoiceButton, { type Recording } from '@/components/VoiceButton';
 import { tocFromVoice as readToc } from '@/lib/ai';
+import { readJson, writeJson } from '@/lib/store';
 import { addSection, addSectionAfter, addTocItems, buildTree, flatten, indent, moveDown, moveUp, outdent, parseToc, removeSection, renameSection, setStartPage, type TocItem, type TreeNode } from '@/lib/outline';
 import type { Section } from '@/types/legi';
 
 type Props = {
+  /** Keys the pasted or spoken contents draft, so closing the editor or a reload keeps it. */
+  bookId: string;
   nodes: TreeNode[];
   sections: Section[];
   counts: Map<string, number>;
@@ -56,6 +59,18 @@ function OutlineList({ nodes, counts, activeId, onJump, showCounts = true }: Pic
 }
 
 /** Sections said aloud, in reading order. Nothing is saved before `add`. */
+/** A value kept in localStorage on every change; null removes it. */
+function useStoredDraft<T>(key: string): [T | null, (v: T | null) => void] {
+  const [value, setValue] = useState<T | null>(() => readJson<T>(key));
+  return [
+    value,
+    (v) => {
+      setValue(v);
+      writeJson(key, v);
+    },
+  ];
+}
+
 async function tocFromVoice(rec: Recording, sections: Section[]): Promise<TocItem[]> {
   const outline = flatten(buildTree(sections)).map((n) => ({ id: n.section.id, title: n.section.title, depth: n.depth, page: n.section.startPage ?? null }));
   return readToc(rec.base64, rec.mimeType, outline);
@@ -129,6 +144,7 @@ function ReviewToc({ items, sections, onChange, onAdd, onCancel }: { items: TocI
 }
 
 function EditOutline({
+  bookId,
   nodes,
   sections,
   counts,
@@ -137,11 +153,11 @@ function EditOutline({
   misplaced,
   onPlaceByPage,
   onClose,
-}: Pick<Props, 'nodes' | 'sections' | 'counts' | 'onChange' | 'onRemove' | 'misplaced' | 'onPlaceByPage'> & { onClose: () => void }) {
+}: Pick<Props, 'bookId' | 'nodes' | 'sections' | 'counts' | 'onChange' | 'onRemove' | 'misplaced' | 'onPlaceByPage'> & { onClose: () => void }) {
   const [menuId, setMenuId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
-  const [toc, setToc] = useState<string | null>(null);
-  const [spoken, setSpoken] = useState<TocItem[] | null>(null);
+  const [toc, setToc] = useStoredDraft<string>(`legi.tocDraft.${bookId}`);
+  const [spoken, setSpoken] = useStoredDraft<TocItem[]>(`legi.tocSpoken.${bookId}`);
   // A new section typed in place, under or after `id`; never saved with an empty title.
   const [adding, setAdding] = useState<{ id: string; inside: boolean } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
