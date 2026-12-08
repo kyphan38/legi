@@ -79,7 +79,7 @@ Checks: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
 
 ## Motion
 
-Small and quiet (`PLAN-motion.md`, `ws/app/DESIGN.md` "Motion"). Classes are in
+Small and quiet (`docs/plans/done/PLAN-motion.md`, `ws/app/DESIGN.md` "Motion"). Classes are in
 `src/app/globals.css`: `rise`, `fade-in`, `sheet-up`, `flash`, `settle` (older)
 and `fade-out`, `sheet-down`, `row-out`, `breathe` (new), on `--ease-soft`. The
 last block turns every animation off under `prefers-reduced-motion`; the
