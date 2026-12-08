@@ -14,8 +14,8 @@ import { HttpsError, onCall } from 'firebase-functions/https';
 import { logger } from 'firebase-functions';
 import { defineSecret, defineString } from 'firebase-functions/params';
 
-import { isAllowed } from './access.ts';
-import { logAiCost } from './aiCostLog.ts';
+import { isAllowed } from './shared/server/access.ts';
+import { logAiCost } from './shared/server/ai-cost-log.ts';
 import { buildExtractPrompt, checkInput, EXTRACT_SCHEMA, parseExtract } from './extract.ts';
 import { checkSpeak, splitForSpeech, synthesizeBody } from './speak.ts';
 import { buildTocPrompt, checkTocInput, parseTocItems, TOC_SCHEMA } from './toc.ts';

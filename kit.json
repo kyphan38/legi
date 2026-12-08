@@ -9,5 +9,20 @@
     "pwa",
     "errors",
     "contracts"
+  ],
+  "functions": [
+    {
+      "name": "ai",
+      "files": [
+        "ai-cost.ts"
+      ]
+    },
+    {
+      "name": "server",
+      "files": [
+        "access.ts",
+        "ai-cost-log.ts"
+      ]
+    }
   ]
 }

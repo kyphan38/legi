@@ -9,7 +9,7 @@
 import type { GoogleGenAI } from '@google/genai';
 import { FieldValue, type DocumentReference } from 'firebase-admin/firestore';
 
-import { logEmbedCost } from './aiCostLog.ts';
+import { logEmbedCost } from './shared/server/ai-cost-log.ts';
 import { EMBED_DIM, embedText, scoreOf, textHash, type QuoteForIndex } from './vectors.ts';
 
 const EMBED_MODEL = 'gemini-embedding-2';
