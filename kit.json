@@ -5,7 +5,12 @@
     "day",
     "ai",
     "auth",
-    "data",
+    {
+      "name": "data",
+      "files": [
+        "useSaveOnLeave.ts"
+      ]
+    },
     "pwa",
     "errors",
     "contracts"
