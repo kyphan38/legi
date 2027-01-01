@@ -8,7 +8,6 @@ Plan, invariants and every decision: [`PLAN-legi.md`](PLAN-legi.md).
 
 | | |
 |---|---|
-| Live | https://legi.kyphan38.com |
 | Firebase project | `kyphan38-legi-app`, database `(default)`, `asia-southeast1` |
 | Access | one email - checked on the login screen **and inside `firestore.rules`** |
 | Server | none for data; two Cloud Functions for AI: `extractPage` (photo OCR) and `transcribe` (voice) |
@@ -35,13 +34,13 @@ Checks: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
 ## Stage 0 (owner, on the consoles)
 
 1. Firebase project `kyphan38-legi-app` (Blaze plan, for Functions in P5).
-2. Authentication → Google. Authorized domains → `legi.kyphan38.com`.
-3. Google Cloud → OAuth client → redirect URI `https://legi.kyphan38.com/__/auth/handler`
+2. Authentication → Google. Authorized domains → `<app-domain>`.
+3. Google Cloud → OAuth client → redirect URI `https://<app-domain>/__/auth/handler`
    (same iPhone / iPad sign-in fix as the other apps: `vercel.json` proxies `/__/auth/*`).
 4. Firestore `(default)` in `asia-southeast1`.
 5. Web app config → `.env.local` (see `.env.example`).
 6. `npm run rules && firebase deploy --only firestore:rules,firestore:indexes`.
-7. Vercel → import the repo, domain `legi.kyphan38.com`, add the `NEXT_PUBLIC_*` variables.
+7. Vercel → import the repo, domain `<app-domain>`, add the `NEXT_PUBLIC_*` variables.
 8. DNS: `legi` CNAME as Vercel says.
 
 ## How it works
